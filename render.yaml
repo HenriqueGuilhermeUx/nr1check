@@ -23,7 +23,7 @@ services:
       - key: CLERK_SECRET_KEY
         sync: false
       - key: NEXOFFICE_API_BASE_URL
-        value: https://api.nexoffices.com.br
+        value: https://nexoffice-staging-api.onrender.com
       - key: NEXOFFICE_INTERNAL_KEY
         sync: false
       - key: CLERK_PUBLISHABLE_KEY
