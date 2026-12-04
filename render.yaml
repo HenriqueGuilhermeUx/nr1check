@@ -22,6 +22,10 @@ services:
       # Temporário enquanto removemos Clerk do código
       - key: CLERK_SECRET_KEY
         sync: false
+      - key: NEXOFFICE_API_BASE_URL
+        value: https://nexoffice-staging-api.onrender.com
+      - key: NEXOFFICE_INTERNAL_KEY
+        sync: false
       - key: CLERK_PUBLISHABLE_KEY
         sync: false
       - key: CLERK_WEBHOOK_SECRET
