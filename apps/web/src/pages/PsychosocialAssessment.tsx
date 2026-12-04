@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import QRCode from "qrcode";
+import { qrSvgDataUrl } from "../lib/qr";
 import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useUser, UserButton } from "@clerk/clerk-react";
@@ -147,27 +147,16 @@ function getWorkerLink(inviteTokens: Map<number, string>, employeeId: number) {
 
 // QR gerado no próprio navegador: o link assinado não passa por serviço externo.
 function QrImage({ value, alt, className }: { value: string; alt: string; className?: string }) {
-  const [src, setSrc] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!value) {
-      setSrc(null);
-      return;
+  const src = useMemo(() => {
+    if (!value) return null;
+    try {
+      return qrSvgDataUrl(value);
+    } catch {
+      return null;
     }
-    QRCode.toDataURL(value, { width: 220, margin: 1, errorCorrectionLevel: "M" })
-      .then((url) => {
-        if (!cancelled) setSrc(url);
-      })
-      .catch(() => {
-        if (!cancelled) setSrc(null);
-      });
-    return () => {
-      cancelled = true;
-    };
   }, [value]);
 
-  if (!src) return <div className={`${className ?? ""} animate-pulse bg-gray-100`} aria-label={alt} />;
+  if (!src) return <div className={`${className ?? ""} bg-gray-100`} aria-label={alt} />;
   return <img src={src} alt={alt} className={className} />;
 }
 

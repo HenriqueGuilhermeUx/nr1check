@@ -17,7 +17,6 @@
     "@trpc/client": "^11.0.0-rc.638",
     "@trpc/react-query": "^11.0.0-rc.638",
     "lucide-react": "^0.460.0",
-    "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-router-dom": "^6.28.0",
     "react-dom": "^18.3.1",
@@ -26,7 +25,6 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
-    "@types/qrcode": "^1.5.5",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
