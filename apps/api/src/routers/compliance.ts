@@ -7,18 +7,36 @@ import { db } from "@nr1check/db";
 import {
   cnaeRisks,
   companies,
+  employees,
   epiRecords,
   incidentRecords,
   pgrReviews,
   serviceOrders,
 } from "@nr1check/db/schema";
-import { protectedProcedure, router } from "../trpc";
+import { router } from "../trpc";
+import { assertPaidAccess, paidProcedure } from "../security/billingAccess";
 import { uploadToR2 } from "../integrations/r2";
 
 function getOpenAI() {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new Error("OPENAI_API_KEY não configurada");
   return new OpenAI({ apiKey: key });
+}
+
+async function assertCompanyOwner(userId: number, companyId: number) {
+  const [company] = await db.select().from(companies).where(eq(companies.id, companyId)).limit(1);
+  if (!company || company.ownerId !== userId) throw new TRPCError({ code: "FORBIDDEN" });
+  return company;
+}
+
+async function assertEmployeeOfCompany(employeeId: number | undefined, companyId: number) {
+  if (employeeId === undefined) return;
+  const [employee] = await db
+    .select({ id: employees.id })
+    .from(employees)
+    .where(and(eq(employees.id, employeeId), eq(employees.companyId, companyId)))
+    .limit(1);
+  if (!employee) throw new TRPCError({ code: "BAD_REQUEST", message: "Funcionário não pertence a esta empresa." });
 }
 
 function generateHash(data: string): string {
@@ -41,7 +59,7 @@ const CNAE_SEED = [
 export const complianceRouter = router({
   // ─── CNAE ─────────────────────────────────────────────────────────────
   cnae: router({
-    search: protectedProcedure
+    search: paidProcedure
       .input(z.object({ query: z.string().min(1) }))
       .query(async ({ input }) => {
         const dbResults = await db.select().from(cnaeRisks).limit(20);
@@ -53,7 +71,7 @@ export const complianceRouter = router({
         return { dbResults, seedResults };
       }),
 
-    getRisksByCnae: protectedProcedure
+    getRisksByCnae: paidProcedure
       .input(z.object({ cnaeCode: z.string(), companyId: z.number() }))
       .query(async ({ ctx, input }) => {
         const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
@@ -92,7 +110,7 @@ export const complianceRouter = router({
         }
       }),
 
-    getChecklist: protectedProcedure
+    getChecklist: paidProcedure
       .input(z.object({ companyId: z.number() }))
       .query(async ({ ctx, input }) => {
         const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
@@ -133,7 +151,7 @@ export const complianceRouter = router({
 
   // ─── ORDENS DE SERVIÇO ────────────────────────────────────────────────
   serviceOrder: router({
-    list: protectedProcedure
+    list: paidProcedure
       .input(z.object({ companyId: z.number() }))
       .query(async ({ ctx, input }) => {
         const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
@@ -141,7 +159,7 @@ export const complianceRouter = router({
         return db.select().from(serviceOrders).where(eq(serviceOrders.companyId, input.companyId)).orderBy(desc(serviceOrders.createdAt));
       }),
 
-    generate: protectedProcedure
+    generate: paidProcedure
       .input(z.object({ companyId: z.number(), departmentId: z.number().optional(), jobTitle: z.string().min(2), mainActivities: z.string().min(10) }))
       .mutation(async ({ ctx, input }) => {
         const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
@@ -188,9 +206,14 @@ export const complianceRouter = router({
         return result;
       }),
 
-    sign: protectedProcedure
+    sign: paidProcedure
       .input(z.object({ orderId: z.number(), employeeName: z.string().min(2), employeeId: z.number().optional() }))
       .mutation(async ({ input, ctx }) => {
+        const [order] = await db.select().from(serviceOrders).where(eq(serviceOrders.id, input.orderId)).limit(1);
+        if (!order) throw new TRPCError({ code: "NOT_FOUND" });
+        await assertCompanyOwner(ctx.user.id, order.companyId);
+        await assertPaidAccess(ctx.user, order.companyId);
+        await assertEmployeeOfCompany(input.employeeId, order.companyId);
         await db.update(serviceOrders).set({
           employeeName: input.employeeName,
           employeeId: input.employeeId,
@@ -203,7 +226,7 @@ export const complianceRouter = router({
 
   // ─── EPI ──────────────────────────────────────────────────────────────
   epi: router({
-    list: protectedProcedure
+    list: paidProcedure
       .input(z.object({ companyId: z.number() }))
       .query(async ({ ctx, input }) => {
         const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
@@ -211,7 +234,7 @@ export const complianceRouter = router({
         return db.select().from(epiRecords).where(eq(epiRecords.companyId, input.companyId)).orderBy(desc(epiRecords.createdAt));
       }),
 
-    create: protectedProcedure
+    create: paidProcedure
       .input(z.object({
         companyId: z.number(),
         employeeId: z.number(),
@@ -223,14 +246,19 @@ export const complianceRouter = router({
       .mutation(async ({ ctx, input }) => {
         const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
         if (!company || company.ownerId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN" });
+        await assertEmployeeOfCompany(input.employeeId, input.companyId);
         const hash = generateHash(JSON.stringify({ ...input, userId: ctx.user.id }));
         const [result] = await db.insert(epiRecords).values({ ...input, documentHash: hash }).returning();
         return result;
       }),
 
-    sign: protectedProcedure
+    sign: paidProcedure
       .input(z.object({ epiId: z.number() }))
       .mutation(async ({ input, ctx }) => {
+        const [record] = await db.select().from(epiRecords).where(eq(epiRecords.id, input.epiId)).limit(1);
+        if (!record) throw new TRPCError({ code: "NOT_FOUND" });
+        await assertCompanyOwner(ctx.user.id, record.companyId);
+        await assertPaidAccess(ctx.user, record.companyId);
         await db.update(epiRecords).set({ signedAt: new Date(), signatureIp: ctx.ip }).where(eq(epiRecords.id, input.epiId));
         return { success: true };
       }),
@@ -238,7 +266,7 @@ export const complianceRouter = router({
 
   // ─── INCIDENTES ───────────────────────────────────────────────────────
   incident: router({
-    list: protectedProcedure
+    list: paidProcedure
       .input(z.object({ companyId: z.number() }))
       .query(async ({ ctx, input }) => {
         const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
@@ -246,7 +274,7 @@ export const complianceRouter = router({
         return db.select().from(incidentRecords).where(eq(incidentRecords.companyId, input.companyId)).orderBy(desc(incidentRecords.createdAt));
       }),
 
-    create: protectedProcedure
+    create: paidProcedure
       .input(z.object({
         companyId: z.number(),
         departmentId: z.number().optional(),
@@ -273,9 +301,13 @@ export const complianceRouter = router({
         return { ...result, hash };
       }),
 
-    updateStatus: protectedProcedure
+    updateStatus: paidProcedure
       .input(z.object({ incidentId: z.number(), status: z.enum(["aberto", "em_analise", "encerrado"]) }))
-      .mutation(async ({ input }) => {
+      .mutation(async ({ ctx, input }) => {
+        const [incident] = await db.select().from(incidentRecords).where(eq(incidentRecords.id, input.incidentId)).limit(1);
+        if (!incident) throw new TRPCError({ code: "NOT_FOUND" });
+        await assertCompanyOwner(ctx.user.id, incident.companyId);
+        await assertPaidAccess(ctx.user, incident.companyId);
         await db.update(incidentRecords).set({ status: input.status, updatedAt: new Date() }).where(eq(incidentRecords.id, input.incidentId));
         return { success: true };
       }),
@@ -283,7 +315,7 @@ export const complianceRouter = router({
 
   // ─── REVISÃO PGR ──────────────────────────────────────────────────────
   pgrReview: router({
-    list: protectedProcedure
+    list: paidProcedure
       .input(z.object({ companyId: z.number() }))
       .query(async ({ ctx, input }) => {
         const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
@@ -291,7 +323,7 @@ export const complianceRouter = router({
         return db.select().from(pgrReviews).where(eq(pgrReviews.companyId, input.companyId)).orderBy(desc(pgrReviews.createdAt));
       }),
 
-    create: protectedProcedure
+    create: paidProcedure
       .input(z.object({
         companyId: z.number(),
         reviewReason: z.enum(["periodica", "mudanca_processo", "incidente", "fiscalizacao", "outro"]).default("periodica"),
@@ -316,7 +348,7 @@ export const complianceRouter = router({
         return { ...result, nextReviewDate: nextReview };
       }),
 
-    checkAlerts: protectedProcedure
+    checkAlerts: paidProcedure
       .input(z.object({ companyId: z.number() }))
       .query(async ({ ctx, input }) => {
         const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
@@ -337,7 +369,7 @@ export const complianceRouter = router({
   }),
 
   // ─── PAINEL DE DEFESA ─────────────────────────────────────────────────
-  defensePanel: protectedProcedure
+  defensePanel: paidProcedure
     .input(z.object({ companyId: z.number() }))
     .query(async ({ ctx, input }) => {
       const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);

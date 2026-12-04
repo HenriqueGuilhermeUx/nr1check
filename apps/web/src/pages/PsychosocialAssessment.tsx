@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { qrSvgDataUrl } from "../lib/qr";
 import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useUser, UserButton } from "@clerk/clerk-react";
@@ -138,12 +139,25 @@ function getCycleStatusLabel(status?: string) {
   return map[status ?? ""] ?? status ?? "Sem status";
 }
 
-function getWorkerLink(companyId: number, cycleId: number, employeeId: number) {
-  return `${window.location.origin}/responder-avaliacao?companyId=${companyId}&cycleId=${cycleId}&employeeId=${employeeId}`;
+function getWorkerLink(inviteTokens: Map<number, string>, employeeId: number) {
+  const token = inviteTokens.get(employeeId);
+  if (!token) return "";
+  return `${window.location.origin}/responder-avaliacao?t=${encodeURIComponent(token)}`;
 }
 
-function getQrUrl(value: string) {
-  return `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(value)}`;
+// QR gerado no próprio navegador: o link assinado não passa por serviço externo.
+function QrImage({ value, alt, className }: { value: string; alt: string; className?: string }) {
+  const src = useMemo(() => {
+    if (!value) return null;
+    try {
+      return qrSvgDataUrl(value);
+    } catch {
+      return null;
+    }
+  }, [value]);
+
+  if (!src) return <div className={`${className ?? ""} bg-gray-100`} aria-label={alt} />;
+  return <img src={src} alt={alt} className={className} />;
 }
 
 async function copyText(value: string, message = "Copiado!") {
@@ -190,6 +204,16 @@ export default function PsychosocialAssessment() {
   const { data: cycleResults } = trpc.assessment.cycleResults.useQuery(
     { companyId, cycleId: currentCycleId ?? 0 },
     { enabled: !!companyId && !!currentCycleId },
+  );
+
+  // Links individuais assinados pela API (não expõem IDs nem respostas)
+  const { data: inviteLinkList } = trpc.assessment.inviteLinks.useQuery(
+    { companyId, cycleId: currentCycleId ?? 0 },
+    { enabled: !!companyId && !!currentCycleId },
+  );
+  const inviteTokens = useMemo(
+    () => new Map((inviteLinkList ?? []).map((item) => [item.employeeId, item.token] as [number, string])),
+    [inviteLinkList],
   );
 
   const [cycleName, setCycleName] = useState("Avaliação Psicossocial NR-1");
@@ -263,7 +287,7 @@ export default function PsychosocialAssessment() {
     }));
   }, [questionList]);
 
-  const responseCount = cycleResults?.responses?.length ?? currentCycle?.totalResponded ?? 0;
+  const responseCount = cycleResults?.responseCount ?? currentCycle?.totalResponded ?? 0;
   const invitedCount = currentCycle?.totalInvited ?? employeeList.length;
   const responseRate = invitedCount ? Math.round((Number(responseCount) / Number(invitedCount)) * 100) : 0;
   const generalInstructionText = currentCycleId && companyId
@@ -588,7 +612,7 @@ export default function PsychosocialAssessment() {
                     </thead>
                     <tbody className="divide-y divide-gray-100">
                       {employeeList.slice(0, 12).map((employee) => {
-                        const link = getWorkerLink(companyId, currentCycleId, employee.id);
+                        const link = getWorkerLink(inviteTokens, employee.id);
 
                         return (
                           <tr key={employee.id}>
@@ -607,7 +631,7 @@ export default function PsychosocialAssessment() {
                             </td>
                             <td className="px-3 py-3 text-right">
                               <div className="flex justify-end gap-2">
-                                <button onClick={() => copyText(link, `Link de ${employee.name} copiado!`)} className="btn-secondary text-xs">
+                                <button onClick={() => link && copyText(link, `Link de ${employee.name} copiado!`)} disabled={!link} className="btn-secondary text-xs">
                                   <Copy className="h-3.5 w-3.5" />
                                   Copiar
                                 </button>
@@ -649,11 +673,11 @@ export default function PsychosocialAssessment() {
 
                 <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {employeeList.slice(0, 9).map((employee) => {
-                    const link = getWorkerLink(companyId, currentCycleId, employee.id);
+                    const link = getWorkerLink(inviteTokens, employee.id);
 
                     return (
                       <div key={employee.id} className="rounded-2xl border border-gray-200 bg-white p-4 text-center">
-                        <img src={getQrUrl(link)} alt={`QR Code de ${employee.name}`} className="mx-auto h-36 w-36 rounded-lg border border-gray-100" />
+                        <QrImage value={link} alt={`QR Code de ${employee.name}`} className="mx-auto h-36 w-36 rounded-lg border border-gray-100" />
                         <p className="mt-3 font-semibold text-gray-900">{employee.name}</p>
                         <p className="text-xs text-gray-500">{employee.role || "Trabalhador(a)"}</p>
                         <p className="mt-3 text-[11px] text-gray-500 break-all">{link}</p>

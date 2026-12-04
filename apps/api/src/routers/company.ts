@@ -90,6 +90,12 @@ async function ensureGoogleReviewCompany(userId: number) {
   return db.select().from(companies).where(eq(companies.ownerId, userId));
 }
 
+async function assertOwnsCompany(userId: number, companyId: number) {
+  const [company] = await db.select().from(companies).where(eq(companies.id, companyId)).limit(1);
+  if (!company || company.ownerId !== userId) throw new TRPCError({ code: "FORBIDDEN" });
+  return company;
+}
+
 export const companyRouter = router({
   // Lista empresas do gestor logado
   my: protectedProcedure.query(async ({ ctx }) => {
@@ -207,7 +213,8 @@ export const companyRouter = router({
   // Departamentos
   departments: protectedProcedure
     .input(z.object({ companyId: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      await assertOwnsCompany(ctx.user.id, input.companyId);
       return db
         .select()
         .from(departments)
@@ -216,7 +223,8 @@ export const companyRouter = router({
 
   createDepartment: protectedProcedure
     .input(z.object({ companyId: z.number(), name: z.string().min(1), description: z.string().optional() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      await assertOwnsCompany(ctx.user.id, input.companyId);
       const [inserted] = await db
         .insert(departments)
         .values(input)

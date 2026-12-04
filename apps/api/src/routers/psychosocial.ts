@@ -11,7 +11,9 @@ import {
   psychosocialFindings,
   psychosocialRiskInventory,
 } from "@nr1check/db/schema";
-import { protectedProcedure, router } from "../trpc";
+import { router } from "../trpc";
+import { paidProcedure } from "../security/billingAccess";
+import { MIN_GROUP_SIZE } from "./assessment";
 
 const riskLevelSchema = z.enum(["baixo", "medio", "alto", "critico"]);
 const actionStatusSchema = z.enum(["pendente", "em_andamento", "concluido"]);
@@ -100,8 +102,8 @@ function matrixToRiskLevel(probability: number, severity: number): RiskLevel {
 }
 
 export const psychosocialRouter = router({
-  generateFindingsFromCycle: protectedProcedure
-    .input(z.object({ companyId: z.number(), cycleId: z.number(), minResponses: z.number().min(1).default(3) }))
+  generateFindingsFromCycle: paidProcedure
+    .input(z.object({ companyId: z.number(), cycleId: z.number(), minResponses: z.number().min(1).default(5) }))
     .mutation(async ({ ctx, input }) => {
       await assertCompanyOwner(ctx.user.id, input.companyId);
 
@@ -118,10 +120,12 @@ export const psychosocialRouter = router({
         .from(assessmentResponses)
         .where(eq(assessmentResponses.cycleId, input.cycleId));
 
-      if (responses.length < input.minResponses) {
+      // Anonimato: nunca menos que MIN_GROUP_SIZE, mesmo que o cliente peça menos.
+      const minResponses = Math.max(input.minResponses, MIN_GROUP_SIZE);
+      if (responses.length < minResponses) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: `É necessário ter pelo menos ${input.minResponses} respostas para gerar achados agregados.`,
+          message: `É necessário ter pelo menos ${minResponses} respostas para gerar achados agregados (proteção do anonimato).`,
         });
       }
 
@@ -183,7 +187,7 @@ export const psychosocialRouter = router({
       return saved;
     }),
 
-  listFindings: protectedProcedure
+  listFindings: paidProcedure
     .input(z.object({ companyId: z.number(), cycleId: z.number().optional() }))
     .query(async ({ ctx, input }) => {
       await assertCompanyOwner(ctx.user.id, input.companyId);
@@ -201,7 +205,7 @@ export const psychosocialRouter = router({
         .where(eq(psychosocialFindings.companyId, input.companyId));
     }),
 
-  sendFindingsToInventory: protectedProcedure
+  sendFindingsToInventory: paidProcedure
     .input(z.object({ companyId: z.number(), cycleId: z.number() }))
     .mutation(async ({ ctx, input }) => {
       await assertCompanyOwner(ctx.user.id, input.companyId);
@@ -258,7 +262,7 @@ export const psychosocialRouter = router({
       return created;
     }),
 
-  listInventory: protectedProcedure
+  listInventory: paidProcedure
     .input(z.object({ companyId: z.number() }))
     .query(async ({ ctx, input }) => {
       await assertCompanyOwner(ctx.user.id, input.companyId);
@@ -268,7 +272,7 @@ export const psychosocialRouter = router({
         .where(eq(psychosocialRiskInventory.companyId, input.companyId));
     }),
 
-  createInventoryItem: protectedProcedure
+  createInventoryItem: paidProcedure
     .input(z.object({
       companyId: z.number(),
       cycleId: z.number().optional(),
@@ -320,7 +324,7 @@ export const psychosocialRouter = router({
       return row;
     }),
 
-  updateInventoryStatus: protectedProcedure
+  updateInventoryStatus: paidProcedure
     .input(z.object({ companyId: z.number(), id: z.number(), actionStatus: actionStatusSchema }))
     .mutation(async ({ ctx, input }) => {
       await assertCompanyOwner(ctx.user.id, input.companyId);
@@ -332,7 +336,7 @@ export const psychosocialRouter = router({
       return row;
     }),
 
-  deleteInventoryItem: protectedProcedure
+  deleteInventoryItem: paidProcedure
     .input(z.object({ companyId: z.number(), id: z.number() }))
     .mutation(async ({ ctx, input }) => {
       await assertCompanyOwner(ctx.user.id, input.companyId);
@@ -342,7 +346,7 @@ export const psychosocialRouter = router({
       return { success: true };
     }),
 
-  listDocuments: protectedProcedure
+  listDocuments: paidProcedure
     .input(z.object({ companyId: z.number(), cycleId: z.number().optional() }))
     .query(async ({ ctx, input }) => {
       await assertCompanyOwner(ctx.user.id, input.companyId);
@@ -357,7 +361,7 @@ export const psychosocialRouter = router({
       return db.select().from(psychosocialDocuments).where(eq(psychosocialDocuments.companyId, input.companyId));
     }),
 
-  createDocument: protectedProcedure
+  createDocument: paidProcedure
     .input(z.object({
       companyId: z.number(),
       cycleId: z.number().optional(),
@@ -386,7 +390,7 @@ export const psychosocialRouter = router({
       return row;
     }),
 
-  updateDocumentStatus: protectedProcedure
+  updateDocumentStatus: paidProcedure
     .input(z.object({ companyId: z.number(), id: z.number(), status: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
       await assertCompanyOwner(ctx.user.id, input.companyId);
@@ -404,7 +408,7 @@ export const psychosocialRouter = router({
       return row;
     }),
 
-  listDistributionLogs: protectedProcedure
+  listDistributionLogs: paidProcedure
     .input(z.object({ companyId: z.number(), cycleId: z.number().optional() }))
     .query(async ({ ctx, input }) => {
       await assertCompanyOwner(ctx.user.id, input.companyId);
@@ -419,7 +423,7 @@ export const psychosocialRouter = router({
       return db.select().from(psychosocialDistributionLogs).where(eq(psychosocialDistributionLogs.companyId, input.companyId));
     }),
 
-  createDistributionLog: protectedProcedure
+  createDistributionLog: paidProcedure
     .input(z.object({
       companyId: z.number(),
       cycleId: z.number().optional(),

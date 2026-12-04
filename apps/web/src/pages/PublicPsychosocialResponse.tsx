@@ -13,18 +13,14 @@ import { trpc } from "../lib/trpc";
 
 const SCALE_LABELS = ["Nunca", "Raramente", "Às vezes", "Frequentemente", "Sempre"];
 
-function getNumberParam(name: string) {
+function getInviteToken() {
   const params = new URLSearchParams(window.location.search);
-  const value = params.get(name);
-  if (!value) return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  const value = params.get("t");
+  return value && value.includes(".") ? value : null;
 }
 
 export default function PublicPsychosocialResponse() {
-  const companyId = getNumberParam("companyId");
-  const cycleId = getNumberParam("cycleId");
-  const employeeId = getNumberParam("employeeId");
+  const inviteToken = getInviteToken();
 
   const { data: questions, isLoading } = trpc.assessment.questions.useQuery();
 
@@ -60,7 +56,7 @@ export default function PublicPsychosocialResponse() {
   const allAnswered = questionList.length > 0 && Object.keys(answers).length >= questionList.length;
 
   function handleSubmit() {
-    if (!companyId || !cycleId || !employeeId) {
+    if (!inviteToken) {
       toast.error("Link incompleto. Solicite um novo link à empresa.");
       return;
     }
@@ -71,21 +67,19 @@ export default function PublicPsychosocialResponse() {
     }
 
     submit.mutate({
-      cycleId,
-      employeeId,
-      departmentId: undefined,
+      inviteToken,
       answers,
     });
   }
 
-  if (!companyId || !cycleId || !employeeId) {
+  if (!inviteToken) {
     return (
       <PublicShell>
         <div className="card max-w-xl mx-auto text-center py-12">
           <AlertTriangle className="h-12 w-12 text-yellow-600 mx-auto" />
           <h1 className="mt-4 text-2xl font-bold text-gray-900">Link incompleto</h1>
           <p className="mt-2 text-gray-500">
-            Este link precisa conter empresa, ciclo e trabalhador. Solicite um novo link ao RH ou responsável pela avaliação.
+            Este link está incompleto ou é de uma versão antiga. Solicite um novo link ao RH ou responsável pela avaliação.
           </p>
         </div>
       </PublicShell>

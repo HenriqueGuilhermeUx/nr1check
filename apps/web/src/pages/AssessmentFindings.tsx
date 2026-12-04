@@ -115,7 +115,7 @@ export default function AssessmentFindings() {
     onError: (error) => toast.error(error.message),
   });
 
-  const responseCount = cycleResults?.responses?.length ?? currentCycle?.totalResponded ?? 0;
+  const responseCount = cycleResults?.responseCount ?? currentCycle?.totalResponded ?? 0;
   const invitedCount = currentCycle?.totalInvited ?? 0;
   const responseRate = invitedCount ? Math.round((Number(responseCount) / Number(invitedCount)) * 100) : 0;
   const findingList = findings ?? [];
@@ -137,7 +137,7 @@ export default function AssessmentFindings() {
       return;
     }
 
-    generateFindings.mutate({ companyId, cycleId: currentCycleId, minResponses: 3 });
+    generateFindings.mutate({ companyId, cycleId: currentCycleId, minResponses: 5 });
   }
 
   function handleSendToInventory() {
@@ -290,7 +290,7 @@ export default function AssessmentFindings() {
                 <div>
                   <h2 className="font-bold text-brand-900">Confidencialidade</h2>
                   <p className="mt-1 text-sm text-brand-800">
-                    O backend exige pelo menos 3 respostas para gerar achados agregados.
+                    Para proteger o anonimato, são necessárias pelo menos 5 respostas para gerar achados agregados.
                   </p>
                 </div>
               </div>
@@ -303,7 +303,7 @@ export default function AssessmentFindings() {
             ) : !findingList.length ? (
               <EmptyState
                 title="Nenhum achado salvo ainda"
-                description="Clique em Gerar/salvar achados. O ciclo precisa ter pelo menos 3 respostas."
+                description="Clique em Gerar/salvar achados. O ciclo precisa ter pelo menos 5 respostas (proteção do anonimato)."
               />
             ) : (
               findingList.map((finding) => (

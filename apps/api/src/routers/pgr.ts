@@ -8,7 +8,8 @@ import {
   companies,
   pgrReports,
 } from "@nr1check/db/schema";
-import { protectedProcedure, router } from "../trpc";
+import { router } from "../trpc";
+import { paidProcedure } from "../security/billingAccess";
 import { uploadToR2 } from "../integrations/r2";
 
 function getOpenAI() {
@@ -19,7 +20,7 @@ function getOpenAI() {
 
 export const pgrRouter = router({
   // Lista relatórios PGR da empresa
-  list: protectedProcedure
+  list: paidProcedure
     .input(z.object({ companyId: z.number() }))
     .query(async ({ ctx, input }) => {
       const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
@@ -28,7 +29,7 @@ export const pgrRouter = router({
     }),
 
   // Gera PGR com IA a partir do último ciclo COPSOQ
-  generate: protectedProcedure
+  generate: paidProcedure
     .input(z.object({ companyId: z.number(), cycleId: z.number().optional() }))
     .mutation(async ({ ctx, input }) => {
       const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
