@@ -48,8 +48,9 @@ CREATE POLICY "course_modules_public_read" ON course_modules
 CREATE POLICY "complaints_anonymous_insert" ON complaints
   FOR INSERT WITH CHECK (true);
 
-CREATE POLICY "complaints_public_status" ON complaints
-  FOR SELECT USING (true);
+-- NÃO crie policy de SELECT público em complaints: a chave anon fica no frontend
+-- e qualquer pessoa leria todas as denúncias. O acompanhamento por protocolo
+-- passa pela API (complaint.status), que devolve só status e datas.
 
 -- Demais tabelas: acesso só via service_role (backend)
 -- Não crie policies — sem policy, ninguém acessa exceto service_role.

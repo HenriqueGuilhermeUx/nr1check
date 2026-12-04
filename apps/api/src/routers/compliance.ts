@@ -7,6 +7,7 @@ import { db } from "@nr1check/db";
 import {
   cnaeRisks,
   companies,
+  employees,
   epiRecords,
   incidentRecords,
   pgrReviews,
@@ -19,6 +20,22 @@ function getOpenAI() {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new Error("OPENAI_API_KEY não configurada");
   return new OpenAI({ apiKey: key });
+}
+
+async function assertCompanyOwner(userId: number, companyId: number) {
+  const [company] = await db.select().from(companies).where(eq(companies.id, companyId)).limit(1);
+  if (!company || company.ownerId !== userId) throw new TRPCError({ code: "FORBIDDEN" });
+  return company;
+}
+
+async function assertEmployeeOfCompany(employeeId: number | undefined, companyId: number) {
+  if (employeeId === undefined) return;
+  const [employee] = await db
+    .select({ id: employees.id })
+    .from(employees)
+    .where(and(eq(employees.id, employeeId), eq(employees.companyId, companyId)))
+    .limit(1);
+  if (!employee) throw new TRPCError({ code: "BAD_REQUEST", message: "Funcionário não pertence a esta empresa." });
 }
 
 function generateHash(data: string): string {
@@ -191,6 +208,10 @@ export const complianceRouter = router({
     sign: protectedProcedure
       .input(z.object({ orderId: z.number(), employeeName: z.string().min(2), employeeId: z.number().optional() }))
       .mutation(async ({ input, ctx }) => {
+        const [order] = await db.select().from(serviceOrders).where(eq(serviceOrders.id, input.orderId)).limit(1);
+        if (!order) throw new TRPCError({ code: "NOT_FOUND" });
+        await assertCompanyOwner(ctx.user.id, order.companyId);
+        await assertEmployeeOfCompany(input.employeeId, order.companyId);
         await db.update(serviceOrders).set({
           employeeName: input.employeeName,
           employeeId: input.employeeId,
@@ -223,6 +244,7 @@ export const complianceRouter = router({
       .mutation(async ({ ctx, input }) => {
         const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
         if (!company || company.ownerId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN" });
+        await assertEmployeeOfCompany(input.employeeId, input.companyId);
         const hash = generateHash(JSON.stringify({ ...input, userId: ctx.user.id }));
         const [result] = await db.insert(epiRecords).values({ ...input, documentHash: hash }).returning();
         return result;
@@ -231,6 +253,9 @@ export const complianceRouter = router({
     sign: protectedProcedure
       .input(z.object({ epiId: z.number() }))
       .mutation(async ({ input, ctx }) => {
+        const [record] = await db.select().from(epiRecords).where(eq(epiRecords.id, input.epiId)).limit(1);
+        if (!record) throw new TRPCError({ code: "NOT_FOUND" });
+        await assertCompanyOwner(ctx.user.id, record.companyId);
         await db.update(epiRecords).set({ signedAt: new Date(), signatureIp: ctx.ip }).where(eq(epiRecords.id, input.epiId));
         return { success: true };
       }),
@@ -275,7 +300,10 @@ export const complianceRouter = router({
 
     updateStatus: protectedProcedure
       .input(z.object({ incidentId: z.number(), status: z.enum(["aberto", "em_analise", "encerrado"]) }))
-      .mutation(async ({ input }) => {
+      .mutation(async ({ ctx, input }) => {
+        const [incident] = await db.select().from(incidentRecords).where(eq(incidentRecords.id, input.incidentId)).limit(1);
+        if (!incident) throw new TRPCError({ code: "NOT_FOUND" });
+        await assertCompanyOwner(ctx.user.id, incident.companyId);
         await db.update(incidentRecords).set({ status: input.status, updatedAt: new Date() }).where(eq(incidentRecords.id, input.incidentId));
         return { success: true };
       }),

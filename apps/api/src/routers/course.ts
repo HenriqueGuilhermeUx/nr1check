@@ -9,13 +9,20 @@ import {
   courses,
   employees,
 } from "@nr1check/db/schema";
-import { protectedProcedure, publicProcedure, router } from "../trpc";
+import { employeeProcedure, protectedProcedure, publicProcedure, router } from "../trpc";
 
 export const courseRouter = router({
   // Lista cursos (globais + da empresa)
-  list: protectedProcedure
+  // Acesso: dono da empresa (Clerk) ou funcionário da empresa (sessão do portal).
+  list: publicProcedure
     .input(z.object({ companyId: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      const isEmployee = ctx.employee?.companyId === input.companyId;
+      if (!isEmployee) {
+        if (!ctx.user) throw new TRPCError({ code: "UNAUTHORIZED" });
+        const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
+        if (!company || company.ownerId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN" });
+      }
       return db
         .select()
         .from(courses)
@@ -41,15 +48,16 @@ export const courseRouter = router({
     }),
 
   // Progresso do funcionário num curso
-  myProgress: publicProcedure
-    .input(z.object({ employeeId: z.number(), courseId: z.number() }))
-    .query(async ({ input }) => {
+  myProgress: employeeProcedure
+    .input(z.object({ employeeId: z.number().optional(), courseId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const employeeId = ctx.employee.id;
       const [progress] = await db
         .select()
         .from(courseProgress)
         .where(
           and(
-            eq(courseProgress.employeeId, input.employeeId),
+            eq(courseProgress.employeeId, employeeId),
             eq(courseProgress.courseId, input.courseId),
           ),
         )
@@ -58,15 +66,22 @@ export const courseRouter = router({
     }),
 
   // Atualizar progresso (marca módulo como completo)
-  updateProgress: publicProcedure
+  updateProgress: employeeProcedure
     .input(z.object({
-      employeeId: z.number(),
+      employeeId: z.number().optional(),
       courseId: z.number(),
-      companyId: z.number(),
+      companyId: z.number().optional(),
       moduleId: z.number(),
-      quizScore: z.number().optional(),
+      quizScore: z.number().min(0).max(100).optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input: rawInput }) => {
+      // Identidade e empresa vêm da sessão assinada, nunca do cliente.
+      const input = { ...rawInput, employeeId: ctx.employee.id, companyId: ctx.employee.companyId };
+
+      const [course] = await db.select().from(courses).where(eq(courses.id, input.courseId)).limit(1);
+      if (!course || (course.companyId !== null && course.companyId !== input.companyId)) {
+        throw new TRPCError({ code: "NOT_FOUND" });
+      }
       const [existing] = await db
         .select()
         .from(courseProgress)
@@ -83,6 +98,9 @@ export const courseRouter = router({
         .from(courseModules)
         .where(eq(courseModules.courseId, input.courseId));
       const totalModules = allModules.length;
+      if (!allModules.some((m) => m.id === input.moduleId)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Módulo não pertence a este curso." });
+      }
 
       if (!existing) {
         const [inserted] = await db.insert(courseProgress).values({

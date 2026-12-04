@@ -26,10 +26,9 @@ export function EmployeeAssessment() {
   const [submitted, setSubmitted] = useState<string | null>(null);
 
   // Pega ciclo ativo automaticamente; URL param sobrescreve
-  const { data: activeCycle } = trpc.assessment.activeCycle.useQuery(
-    { companyId: employee.companyId },
-    { enabled: !!employee.companyId },
-  );
+  const { data: activeCycle } = trpc.assessment.activeCycle.useQuery(undefined, {
+    enabled: !!employee.companyId,
+  });
   const [cycleIdOverride, setCycleIdOverride] = useState<number | null>(() => {
     const params = new URLSearchParams(window.location.search);
     const cid = params.get("cycleId");
@@ -91,8 +90,6 @@ export function EmployeeAssessment() {
     }
     submit.mutate({
       cycleId,
-      employeeId: employee.id,
-      departmentId: undefined,
       answers,
     });
   };

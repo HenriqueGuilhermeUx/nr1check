@@ -65,7 +65,7 @@ async function startServer() {
         callback(new Error("Origin não permitida pelo CORS"));
       },
       credentials: true,
-      allowedHeaders: ["content-type", "authorization", "x-trpc-source"],
+      allowedHeaders: ["content-type", "authorization", "x-trpc-source", "x-employee-session"],
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     }),
   );

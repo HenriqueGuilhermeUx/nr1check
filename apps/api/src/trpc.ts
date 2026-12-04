@@ -14,6 +14,13 @@ export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
   return next({ ctx: { ...ctx, user: ctx.user } });
 });
 
+export const employeeProcedure = t.procedure.use(({ ctx, next }) => {
+  if (!ctx.employee) {
+    throw new TRPCError({ code: "UNAUTHORIZED", message: "Sessão do funcionário expirada. Entre novamente." });
+  }
+  return next({ ctx: { ...ctx, employee: ctx.employee } });
+});
+
 export const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
   if (ctx.user.role !== "admin") {
     throw new TRPCError({ code: "FORBIDDEN", message: "Acesso restrito a administradores" });

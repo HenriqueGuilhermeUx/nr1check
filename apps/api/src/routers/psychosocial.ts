@@ -12,6 +12,7 @@ import {
   psychosocialRiskInventory,
 } from "@nr1check/db/schema";
 import { protectedProcedure, router } from "../trpc";
+import { MIN_GROUP_SIZE } from "./assessment";
 
 const riskLevelSchema = z.enum(["baixo", "medio", "alto", "critico"]);
 const actionStatusSchema = z.enum(["pendente", "em_andamento", "concluido"]);
@@ -101,7 +102,7 @@ function matrixToRiskLevel(probability: number, severity: number): RiskLevel {
 
 export const psychosocialRouter = router({
   generateFindingsFromCycle: protectedProcedure
-    .input(z.object({ companyId: z.number(), cycleId: z.number(), minResponses: z.number().min(1).default(3) }))
+    .input(z.object({ companyId: z.number(), cycleId: z.number(), minResponses: z.number().min(1).default(5) }))
     .mutation(async ({ ctx, input }) => {
       await assertCompanyOwner(ctx.user.id, input.companyId);
 
@@ -118,10 +119,12 @@ export const psychosocialRouter = router({
         .from(assessmentResponses)
         .where(eq(assessmentResponses.cycleId, input.cycleId));
 
-      if (responses.length < input.minResponses) {
+      // Anonimato: nunca menos que MIN_GROUP_SIZE, mesmo que o cliente peça menos.
+      const minResponses = Math.max(input.minResponses, MIN_GROUP_SIZE);
+      if (responses.length < minResponses) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: `É necessário ter pelo menos ${input.minResponses} respostas para gerar achados agregados.`,
+          message: `É necessário ter pelo menos ${minResponses} respostas para gerar achados agregados (proteção do anonimato).`,
         });
       }
 

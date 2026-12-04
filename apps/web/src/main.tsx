@@ -43,6 +43,17 @@ function TRPCProviderWithClerk() {
           fetch: async (url, options) => {
             const headers = new Headers(options?.headers);
 
+            // Sessão do portal do funcionário (token assinado pela API)
+            try {
+              const stored = localStorage.getItem("employee_session");
+              const sessionToken = stored ? JSON.parse(stored)?.sessionToken : null;
+              if (typeof sessionToken === "string" && sessionToken.includes(".")) {
+                headers.set("x-employee-session", sessionToken);
+              }
+            } catch {
+              // sessão inválida no storage: ignora
+            }
+
             try {
               const token = await getToken();
 

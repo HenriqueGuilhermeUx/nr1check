@@ -3,6 +3,7 @@ import { createClerkClient, verifyToken } from "@clerk/backend";
 import { db } from "@nr1check/db";
 import { users } from "@nr1check/db/schema";
 import { eq } from "drizzle-orm";
+import { verifyEmployeeSessionToken } from "./security/signedTokens";
 
 export type Context = {
   req: CreateExpressContextOptions["req"];
@@ -15,6 +16,8 @@ export type Context = {
     role: "user" | "admin";
   } | null;
   ip: string;
+  /** Funcionário autenticado no portal (token assinado no header x-employee-session). */
+  employee: { id: number; companyId: number } | null;
 };
 
 type UserContextRow = {
@@ -178,10 +181,18 @@ export async function createContext(
 ): Promise<Context> {
   const ip = getIp(opts.req);
 
+  const employeeHeader = opts.req.headers["x-employee-session"];
+  const employeeSession = verifyEmployeeSessionToken(
+    Array.isArray(employeeHeader) ? employeeHeader[0] : employeeHeader,
+  );
+  const employee = employeeSession
+    ? { id: employeeSession.employeeId, companyId: employeeSession.companyId }
+    : null;
+
   const authHeader = opts.req.headers.authorization;
 
   if (!authHeader?.startsWith("Bearer ")) {
-    return { req: opts.req, res: opts.res, user: null, ip };
+    return { req: opts.req, res: opts.res, user: null, ip, employee };
   }
 
   const token = authHeader.slice(7);
@@ -189,7 +200,7 @@ export async function createContext(
 
   if (!secretKey) {
     console.warn("CLERK_SECRET_KEY não configurada");
-    return { req: opts.req, res: opts.res, user: null, ip };
+    return { req: opts.req, res: opts.res, user: null, ip, employee };
   }
 
   try {
@@ -203,6 +214,7 @@ export async function createContext(
       res: opts.res,
       user: toContextUser(userRow),
       ip,
+      employee,
     };
   } catch (error) {
     console.error("Erro ao criar contexto autenticado:", error);
@@ -212,6 +224,7 @@ export async function createContext(
       res: opts.res,
       user: null,
       ip,
+      employee,
     };
   }
 }

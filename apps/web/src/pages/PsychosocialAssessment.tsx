@@ -138,8 +138,10 @@ function getCycleStatusLabel(status?: string) {
   return map[status ?? ""] ?? status ?? "Sem status";
 }
 
-function getWorkerLink(companyId: number, cycleId: number, employeeId: number) {
-  return `${window.location.origin}/responder-avaliacao?companyId=${companyId}&cycleId=${cycleId}&employeeId=${employeeId}`;
+function getWorkerLink(inviteTokens: Map<number, string>, employeeId: number) {
+  const token = inviteTokens.get(employeeId);
+  if (!token) return "";
+  return `${window.location.origin}/responder-avaliacao?t=${encodeURIComponent(token)}`;
 }
 
 function getQrUrl(value: string) {
@@ -190,6 +192,16 @@ export default function PsychosocialAssessment() {
   const { data: cycleResults } = trpc.assessment.cycleResults.useQuery(
     { companyId, cycleId: currentCycleId ?? 0 },
     { enabled: !!companyId && !!currentCycleId },
+  );
+
+  // Links individuais assinados pela API (não expõem IDs nem respostas)
+  const { data: inviteLinkList } = trpc.assessment.inviteLinks.useQuery(
+    { companyId, cycleId: currentCycleId ?? 0 },
+    { enabled: !!companyId && !!currentCycleId },
+  );
+  const inviteTokens = useMemo(
+    () => new Map((inviteLinkList ?? []).map((item) => [item.employeeId, item.token] as [number, string])),
+    [inviteLinkList],
   );
 
   const [cycleName, setCycleName] = useState("Avaliação Psicossocial NR-1");
@@ -263,7 +275,7 @@ export default function PsychosocialAssessment() {
     }));
   }, [questionList]);
 
-  const responseCount = cycleResults?.responses?.length ?? currentCycle?.totalResponded ?? 0;
+  const responseCount = cycleResults?.responseCount ?? currentCycle?.totalResponded ?? 0;
   const invitedCount = currentCycle?.totalInvited ?? employeeList.length;
   const responseRate = invitedCount ? Math.round((Number(responseCount) / Number(invitedCount)) * 100) : 0;
   const generalInstructionText = currentCycleId && companyId
@@ -588,7 +600,7 @@ export default function PsychosocialAssessment() {
                     </thead>
                     <tbody className="divide-y divide-gray-100">
                       {employeeList.slice(0, 12).map((employee) => {
-                        const link = getWorkerLink(companyId, currentCycleId, employee.id);
+                        const link = getWorkerLink(inviteTokens, employee.id);
 
                         return (
                           <tr key={employee.id}>
@@ -607,7 +619,7 @@ export default function PsychosocialAssessment() {
                             </td>
                             <td className="px-3 py-3 text-right">
                               <div className="flex justify-end gap-2">
-                                <button onClick={() => copyText(link, `Link de ${employee.name} copiado!`)} className="btn-secondary text-xs">
+                                <button onClick={() => link && copyText(link, `Link de ${employee.name} copiado!`)} disabled={!link} className="btn-secondary text-xs">
                                   <Copy className="h-3.5 w-3.5" />
                                   Copiar
                                 </button>
@@ -649,7 +661,7 @@ export default function PsychosocialAssessment() {
 
                 <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {employeeList.slice(0, 9).map((employee) => {
-                    const link = getWorkerLink(companyId, currentCycleId, employee.id);
+                    const link = getWorkerLink(inviteTokens, employee.id);
 
                     return (
                       <div key={employee.id} className="rounded-2xl border border-gray-200 bg-white p-4 text-center">

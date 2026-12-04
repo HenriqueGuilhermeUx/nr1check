@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Shield, ClipboardList, BookOpen, MessageSquare, FileText, LogOut } from "lucide-react";
 
 type EmployeeSession = {
+  sessionToken?: string;
   employee: {
     id: number;
     name: string;
@@ -31,7 +32,19 @@ export function EmployeeLayout() {
       navigate("/acesso-funcionario");
       return;
     }
-    setSession(JSON.parse(stored));
+    try {
+      const parsed = JSON.parse(stored) as EmployeeSession;
+      // Sessões antigas (sem token assinado) não funcionam mais na API.
+      if (!parsed?.sessionToken || !parsed.sessionToken.includes(".")) {
+        localStorage.removeItem("employee_session");
+        navigate("/acesso-funcionario");
+        return;
+      }
+      setSession(parsed);
+    } catch {
+      localStorage.removeItem("employee_session");
+      navigate("/acesso-funcionario");
+    }
   }, [navigate]);
 
   const logout = () => {
