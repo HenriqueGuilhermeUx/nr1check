@@ -12,7 +12,8 @@ import {
   notifications,
 } from "@nr1check/db/schema";
 import { calcRiskLevel } from "@nr1check/shared";
-import { employeeProcedure, protectedProcedure, publicProcedure, router } from "../trpc";
+import { employeeProcedure, publicProcedure, router } from "../trpc";
+import { paidProcedure } from "../security/billingAccess";
 import { createInviteToken, verifyInviteToken } from "../security/signedTokens";
 import { sendAssessmentInvitation } from "../integrations/whatsapp";
 
@@ -90,7 +91,7 @@ export const assessmentRouter = router({
   }),
 
   // Ciclos de avaliação da empresa
-  cycles: protectedProcedure
+  cycles: paidProcedure
     .input(z.object({ companyId: z.number() }))
     .query(async ({ ctx, input }) => {
       const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
@@ -99,7 +100,7 @@ export const assessmentRouter = router({
     }),
 
   // Links individuais assinados (para copiar / QR). Não revelam respostas.
-  inviteLinks: protectedProcedure
+  inviteLinks: paidProcedure
     .input(z.object({ companyId: z.number(), cycleId: z.number() }))
     .query(async ({ ctx, input }) => {
       await getOwnedCycle(ctx.user.id, input.companyId, input.cycleId);
@@ -111,7 +112,7 @@ export const assessmentRouter = router({
     }),
 
   // Criar ciclo + disparar pesquisa via WhatsApp
-  createCycle: protectedProcedure
+  createCycle: paidProcedure
     .input(z.object({ companyId: z.number(), name: z.string().min(2), endDate: z.string().datetime().optional() }))
     .mutation(async ({ ctx, input }) => {
       const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
@@ -158,7 +159,7 @@ export const assessmentRouter = router({
     }),
 
   // Encerrar ciclo
-  closeCycle: protectedProcedure
+  closeCycle: paidProcedure
     .input(z.object({ cycleId: z.number(), companyId: z.number() }))
     .mutation(async ({ ctx, input }) => {
       await getOwnedCycle(ctx.user.id, input.companyId, input.cycleId);
@@ -251,7 +252,7 @@ export const assessmentRouter = router({
     }),
 
   // Resultados do ciclo (gestor) — SOMENTE agregados, com mínimo de respostas por grupo.
-  cycleResults: protectedProcedure
+  cycleResults: paidProcedure
     .input(z.object({ cycleId: z.number(), companyId: z.number() }))
     .query(async ({ ctx, input }) => {
       const { cycle } = await getOwnedCycle(ctx.user.id, input.companyId, input.cycleId);
@@ -292,7 +293,7 @@ export const assessmentRouter = router({
     }),
 
   // Heatmap por departamento (apenas grupos com respostas suficientes)
-  heatmap: protectedProcedure
+  heatmap: paidProcedure
     .input(z.object({ companyId: z.number(), cycleId: z.number() }))
     .query(async ({ ctx, input }) => {
       await getOwnedCycle(ctx.user.id, input.companyId, input.cycleId);

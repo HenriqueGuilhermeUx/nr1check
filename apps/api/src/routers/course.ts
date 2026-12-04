@@ -9,7 +9,8 @@ import {
   courses,
   employees,
 } from "@nr1check/db/schema";
-import { employeeProcedure, protectedProcedure, publicProcedure, router } from "../trpc";
+import { employeeProcedure, publicProcedure, router } from "../trpc";
+import { paidProcedure } from "../security/billingAccess";
 
 export const courseRouter = router({
   // Lista cursos (globais + da empresa)
@@ -138,7 +139,7 @@ export const courseRouter = router({
     }),
 
   // Resumo de cursos da empresa (para o gestor)
-  summary: protectedProcedure
+  summary: paidProcedure
     .input(z.object({ companyId: z.number() }))
     .query(async ({ ctx, input }) => {
       const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);

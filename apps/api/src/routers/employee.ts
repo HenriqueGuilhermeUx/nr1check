@@ -5,7 +5,8 @@ import { z } from "zod";
 import { db } from "@nr1check/db";
 import { companies, employees } from "@nr1check/db/schema";
 import { createEmployeeSchema, cpfSchema } from "@nr1check/shared";
-import { protectedProcedure, publicProcedure, router } from "../trpc";
+import { publicProcedure, router } from "../trpc";
+import { assertPaidAccess, paidProcedure } from "../security/billingAccess";
 import { sendEmployeeLoginToken } from "../integrations/whatsapp";
 import { clearRateLimit, createEmployeeSessionToken, hitRateLimit } from "../security/signedTokens";
 
@@ -22,7 +23,7 @@ function normalizeCpf(cpf: string): string {
 
 export const employeeRouter = router({
   // Lista funcionários de uma empresa
-  list: protectedProcedure
+  list: paidProcedure
     .input(z.object({ companyId: z.number() }))
     .query(async ({ ctx, input }) => {
       const [company] = await db
@@ -37,7 +38,7 @@ export const employeeRouter = router({
     }),
 
   // Cadastrar funcionário
-  create: protectedProcedure
+  create: paidProcedure
     .input(createEmployeeSchema)
     .mutation(async ({ ctx, input }) => {
       const [company] = await db
@@ -67,9 +68,16 @@ export const employeeRouter = router({
     }),
 
   // Importar vários via planilha
-  bulkCreate: protectedProcedure
-    .input(z.array(createEmployeeSchema))
+  bulkCreate: paidProcedure
+    .input(z.array(createEmployeeSchema).max(2000))
     .mutation(async ({ ctx, input }) => {
+      // Cada empresa da planilha precisa ser do usuário e ter plano ativo.
+      for (const companyId of new Set(input.map((emp) => emp.companyId))) {
+        const [company] = await db.select().from(companies).where(eq(companies.id, companyId)).limit(1);
+        if (!company || company.ownerId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN" });
+        await assertPaidAccess(ctx.user, companyId);
+      }
+
       const results = { created: 0, errors: [] as string[] };
       for (const emp of input) {
         try {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import QRCode from "qrcode";
 import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useUser, UserButton } from "@clerk/clerk-react";
@@ -144,8 +145,30 @@ function getWorkerLink(inviteTokens: Map<number, string>, employeeId: number) {
   return `${window.location.origin}/responder-avaliacao?t=${encodeURIComponent(token)}`;
 }
 
-function getQrUrl(value: string) {
-  return `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(value)}`;
+// QR gerado no próprio navegador: o link assinado não passa por serviço externo.
+function QrImage({ value, alt, className }: { value: string; alt: string; className?: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!value) {
+      setSrc(null);
+      return;
+    }
+    QRCode.toDataURL(value, { width: 220, margin: 1, errorCorrectionLevel: "M" })
+      .then((url) => {
+        if (!cancelled) setSrc(url);
+      })
+      .catch(() => {
+        if (!cancelled) setSrc(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [value]);
+
+  if (!src) return <div className={`${className ?? ""} animate-pulse bg-gray-100`} aria-label={alt} />;
+  return <img src={src} alt={alt} className={className} />;
 }
 
 async function copyText(value: string, message = "Copiado!") {
@@ -665,7 +688,7 @@ export default function PsychosocialAssessment() {
 
                     return (
                       <div key={employee.id} className="rounded-2xl border border-gray-200 bg-white p-4 text-center">
-                        <img src={getQrUrl(link)} alt={`QR Code de ${employee.name}`} className="mx-auto h-36 w-36 rounded-lg border border-gray-100" />
+                        <QrImage value={link} alt={`QR Code de ${employee.name}`} className="mx-auto h-36 w-36 rounded-lg border border-gray-100" />
                         <p className="mt-3 font-semibold text-gray-900">{employee.name}</p>
                         <p className="text-xs text-gray-500">{employee.role || "Trabalhador(a)"}</p>
                         <p className="mt-3 text-[11px] text-gray-500 break-all">{link}</p>

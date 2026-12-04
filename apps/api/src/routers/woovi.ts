@@ -5,10 +5,10 @@ import { db } from "@nr1check/db";
 import { companies } from "@nr1check/db/schema";
 import { protectedProcedure, router } from "../trpc";
 import { claimPartnerReferral, reservePartnerOffer } from "../commercial/partners";
+import { GOOGLE_REVIEW_EMAIL, isActiveStatus, isPeriodActive } from "../security/billingAccess";
 
 type PixPlanId = "nr1_solo" | "nr1_pro" | "contador";
 
-const GOOGLE_REVIEW_EMAIL = "notarizex@gmail.com";
 
 const PIX_PLANS: Record<PixPlanId, { name: string; amountCents: number; scope: "company" | "accountant" }> = {
   nr1_solo: { name: "NR1Check Empresa Solo", amountCents: 7900, scope: "company" },
@@ -166,16 +166,6 @@ async function findPayment(paymentId: number, userId: number) {
   return rows?.[0] ?? null;
 }
 
-function isActiveStatus(status?: string | null) {
-  return status === "active" || status === "trialing" || status === "paid";
-}
-
-function isPeriodActive(status?: string | null, periodEnd?: string | null) {
-  if (!isActiveStatus(status)) return false;
-  // Legado sem período continua ativo para não bloquear clientes existentes.
-  if (!periodEnd) return true;
-  return new Date(periodEnd).getTime() > Date.now();
-}
 
 export const wooviRouter = router({
   createPixCharge: protectedProcedure

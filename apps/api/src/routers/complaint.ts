@@ -10,7 +10,8 @@ import {
   users,
 } from "@nr1check/db/schema";
 import { createComplaintSchema } from "@nr1check/shared";
-import { protectedProcedure, publicProcedure, router } from "../trpc";
+import { publicProcedure, router } from "../trpc";
+import { assertPaidAccess, paidProcedure } from "../security/billingAccess";
 
 function generateProtocolHash(content: string, timestamp: number): string {
   return createHash("sha256")
@@ -81,7 +82,7 @@ export const complaintRouter = router({
     }),
 
   // Gestor lista todas as denúncias da empresa
-  list: protectedProcedure
+  list: paidProcedure
     .input(z.object({ companyId: z.number() }))
     .query(async ({ ctx, input }) => {
       const [company] = await db.select().from(companies).where(eq(companies.id, input.companyId)).limit(1);
@@ -94,7 +95,7 @@ export const complaintRouter = router({
     }),
 
   // Gestor atualiza status
-  updateStatus: protectedProcedure
+  updateStatus: paidProcedure
     .input(z.object({
       complaintId: z.number(),
       status: z.enum(["recebida", "em_apuracao", "concluida", "arquivada"]),
@@ -106,6 +107,7 @@ export const complaintRouter = router({
       if (!complaint) throw new TRPCError({ code: "NOT_FOUND" });
       const [company] = await db.select().from(companies).where(eq(companies.id, complaint.companyId)).limit(1);
       if (!company || company.ownerId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN" });
+      await assertPaidAccess(ctx.user, company.id);
 
       const updateData: any = { status: input.status, updatedAt: new Date() };
       if (input.resolution) updateData.resolution = input.resolution;
