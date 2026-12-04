@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Building2, FileSpreadsheet, Plus } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, Briefcase, Building2, FileSpreadsheet, Plus } from "lucide-react";
 import { trpc } from "../lib/trpc";
 import { AppShell, EmptyPanel, MetricCard, PageHeader, StatusBadge } from "../components/AppShell";
 
@@ -20,6 +21,22 @@ type BillingCompanySummary = {
 
 export default function Clients() {
   const navigate = useNavigate();
+  const nexofficeLaunch = trpc.nexoffice.launch.useMutation();
+  const [nexofficeError, setNexofficeError] = useState("");
+
+  async function openNexOffice() {
+    // Open synchronously so the browser does not block the new tab after the request.
+    const tab = window.open("about:blank", "_blank");
+    setNexofficeError("");
+    try {
+      const result = await nexofficeLaunch.mutateAsync(undefined);
+      if (tab) tab.location.href = result.url;
+      else window.location.assign(result.url);
+    } catch (error) {
+      tab?.close();
+      setNexofficeError(error instanceof Error ? error.message : "Não foi possível abrir a gestão agora.");
+    }
+  }
 
   const { data: companies, isLoading } = trpc.company.my.useQuery(undefined, {
     retry: 1,
@@ -73,6 +90,23 @@ export default function Clients() {
             </p>
           </div>
           <StatusBadge tone="green">Ativo via Woovi</StatusBadge>
+        </div>
+      </div>
+
+      <div className="mb-6 card border-indigo-200 bg-indigo-50">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h2 className="text-lg font-bold text-indigo-900">Gestão da sua consultoria</h2>
+            <p className="mt-1 text-sm text-indigo-800">
+              Projetos NR-1 por cliente, acompanhamento do plano de ação, contratos e cobrança no NexOffice. Respostas
+              dos trabalhadores continuam somente aqui no NR1Check.
+            </p>
+            {nexofficeError && <p className="mt-2 text-sm text-red-700">{nexofficeError}</p>}
+          </div>
+          <button type="button" className="btn-primary" onClick={openNexOffice} disabled={nexofficeLaunch.isPending}>
+            <Briefcase className="h-4 w-4" />
+            {nexofficeLaunch.isPending ? "Abrindo..." : "Abrir gestão"}
+          </button>
         </div>
       </div>
 
