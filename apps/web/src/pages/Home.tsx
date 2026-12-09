@@ -23,6 +23,7 @@ const CONTACT_EMAIL = "henriquecampos66@gmail.com";
 const CONTACT_WHATSAPP = "5511947984328";
 const COMPANY_NAME = "Alternative Ventures Ltda";
 const COMPANY_CNPJ = "61.920.356/0001-38";
+const DIAGNOSTIC_URL = "https://nr1check-mindcompliance.vercel.app/";
 
 export default function Home() {
   const { isSignedIn, user } = useUser();
@@ -113,6 +114,15 @@ export default function Home() {
                   Sou contador
                 </Link>
               </div>
+
+              <a
+                href={DIAGNOSTIC_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-3 inline-flex items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 px-6 py-3 text-base font-semibold text-brand-700 hover:bg-brand-100"
+              >
+                Faça o diagnóstico gratuito em 2 min <ArrowRight className="h-4 w-4" />
+              </a>
 
               <p className="mt-4 text-xs text-gray-500">
                 Não faz diagnóstico médico individual. O foco é gestão organizacional, evidências, plano de ação e documentos de apoio.
@@ -334,6 +344,16 @@ export default function Home() {
               <div key={item.question} className="rounded-2xl border border-gray-200 bg-white p-5">
                 <h3 className="font-bold text-gray-900">{item.question}</h3>
                 <p className="mt-2 text-sm text-gray-600">{item.answer}</p>
+                {item.link ? (
+                  <a
+                    href={item.link.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-2 inline-block text-sm font-semibold text-brand-700 hover:underline"
+                  >
+                    {item.link.label} →
+                  </a>
+                ) : null}
               </div>
             ))}
           </div>
@@ -353,6 +373,14 @@ export default function Home() {
                 Criar conta
               </Link>
             </div>
+            <a
+              href={DIAGNOSTIC_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 inline-block text-sm font-semibold text-white underline underline-offset-4 hover:text-brand-100"
+            >
+              Ainda em dúvida? Faça o diagnóstico gratuito em 2 min →
+            </a>
           </div>
           <p className="mt-4 text-center text-xs text-gray-500">
             O NR1Check não substitui profissional legalmente habilitado, médico, psicólogo, engenheiro de segurança ou consultoria jurídica.
@@ -450,7 +478,8 @@ const FEATURES = [
   { icon: Lock, title: "Painel de gestão", description: "Acompanhe pendências, riscos críticos, ações atrasadas e histórico de revisão." },
 ];
 
-const FAQ = [
+const FAQ: { question: string; answer: string; link?: { label: string; href: string } }[] = [
+  { question: "Como sei se minha empresa precisa da NR-1?", answer: "Faça o diagnóstico inicial gratuito: em cerca de 2 minutos você recebe um índice de prontidão e os próximos passos sugeridos para PGR, riscos psicossociais, planos e evidências.", link: { label: "Fazer o diagnóstico gratuito", href: DIAGNOSTIC_URL } },
   { question: "O NR1Check substitui laudo técnico?", answer: "Não. A plataforma organiza o processo, evidências e documentos de apoio. A responsabilidade técnica e jurídica deve ser avaliada por profissional habilitado quando necessário." },
   { question: "Serve para empresa pequena?", answer: "Sim. O plano Empresa Solo foi pensado para negócios pequenos que precisam de um fluxo simples, sem equipe grande de RH." },
   { question: "O contador pode usar para vários clientes?", answer: "Sim. O plano contador permite cadastrar clientes, selecionar empresas e acompanhar o status de cada uma." },
