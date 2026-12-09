@@ -1,11 +1,12 @@
 import { Link, useNavigate } from "react-router-dom";
 import { useUser } from "@clerk/clerk-react";
-import { Check, Mail, MessageCircle, Shield } from "lucide-react";
+import { ArrowRight, Check, Mail, MessageCircle, Shield } from "lucide-react";
 import toast from "react-hot-toast";
 import { trpc } from "../lib/trpc";
 
 const CONTACT_EMAIL = "henriquecampos66@gmail.com";
 const CONTACT_WHATSAPP = "5511947984328";
+const DIAGNOSTIC_URL = "https://nr1check-mindcompliance.vercel.app/";
 
 const PLANS = [
   {
@@ -127,6 +128,21 @@ export default function Pricing() {
           <p className="mt-3 text-lg text-gray-600">
             Escolha o plano, pague por Pix e o acesso do mês é liberado automaticamente após a confirmação. A renovação acontece a cada novo pagamento mensal.
           </p>
+        </div>
+
+        <div className="mb-10 rounded-2xl border border-brand-200 bg-brand-50 p-6 text-center">
+          <p className="text-lg font-bold text-gray-900">Ainda não sabe se sua empresa precisa?</p>
+          <p className="mt-1 text-sm text-gray-600">
+            Faça o diagnóstico inicial gratuito: em cerca de 2 minutos você recebe um índice de prontidão e os próximos passos sugeridos para PGR, riscos psicossociais, planos e evidências.
+          </p>
+          <a
+            href={DIAGNOSTIC_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-4 inline-flex items-center gap-2 btn-primary px-5 py-3 text-sm"
+          >
+            Faça o diagnóstico gratuito em 2 min <ArrowRight className="h-4 w-4" />
+          </a>
         </div>
 
         <div className="grid lg:grid-cols-3 gap-6">
