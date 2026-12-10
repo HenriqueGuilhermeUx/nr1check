@@ -12,6 +12,7 @@ import { stripeRouter } from "./stripe";
 import { wooviRouter } from "./woovi";
 import { notificationRouter } from "./notification";
 import { partnerRouter } from "./partner";
+import { mayaRouter } from "./maya";
 
 export const appRouter = router({
   auth: authRouter,
@@ -27,6 +28,7 @@ export const appRouter = router({
   woovi: wooviRouter,
   notification: notificationRouter,
   partner: partnerRouter,
+  maya: mayaRouter,
 });
 
 export type AppRouter = typeof appRouter;

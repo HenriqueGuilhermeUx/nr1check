@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Building2, CheckCircle2, HelpCircle, Lock, PlayCircle } from "lucide-react";
 import { trpc } from "../lib/trpc";
 import { AppShell, EmptyPanel, MetricCard, PageHeader, StatusBadge } from "../components/AppShell";
+import MayaCard from "../components/MayaCard";
 
 type StepStatus = "feito" | "em_andamento" | "pendente";
 
@@ -267,6 +268,8 @@ export default function Dashboard() {
             </div>
 
             <aside className="space-y-6">
+              <MayaCard companyId={companyId} />
+
               <div className="card bg-gray-900 text-white">
                 <div className="flex gap-3">
                   <PlayCircle className="mt-1 h-5 w-5 text-white/70" />
