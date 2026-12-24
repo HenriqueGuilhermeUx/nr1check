@@ -6,6 +6,7 @@ import { companies } from "@nr1check/db/schema";
 import { protectedProcedure, router } from "../trpc";
 import { claimPartnerReferral, reservePartnerOffer } from "../commercial/partners";
 import { GOOGLE_REVIEW_EMAIL, isActiveStatus, isPeriodActive } from "../security/billingAccess";
+import { buildWooviPaymentLink, normalizeWooviApiBaseUrl } from "./woovi-url";
 
 type PixPlanId = "nr1_solo" | "nr1_pro" | "contador";
 
@@ -51,7 +52,9 @@ function isGoogleReviewUser(email?: string | null) {
 
 function getWooviConfig() {
   const appId = process.env.WOOVI_APP_ID || process.env.OPENPIX_APP_ID;
-  const baseUrl = process.env.WOOVI_API_URL || "https://api.woovi.com/api/v1";
+  // Normaliza env legada (api.openpix.* / /api/openpix/v1) e o valor
+  // canonico do painel https://api.woovi.com (sem /v1) para .../api/v1.
+  const baseUrl = normalizeWooviApiBaseUrl(process.env.WOOVI_API_URL);
 
   if (!appId) {
     throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "WOOVI_APP_ID não configurado no Render" });
@@ -65,10 +68,9 @@ function getCharge(response: WooviChargeResponse) {
 }
 
 function buildPaymentLink(charge: NonNullable<ReturnType<typeof getCharge>>) {
-  if (charge.paymentLinkUrl) return charge.paymentLinkUrl;
-  if (charge.paymentLink) return charge.paymentLink;
-  if (charge.paymentLinkID) return `https://openpix.com.br/pay/${charge.paymentLinkID}`;
-  return null;
+  // Link atual woovi.com/pay/<id>; retorno legado openpix.com.br/pay
+  // tambem e reescrito (ver woovi-url.ts).
+  return buildWooviPaymentLink(charge);
 }
 
 function makeCorrelationID({ scope, userId, companyId, planId }: { scope: "company" | "accountant"; userId: number; companyId?: number | null; planId: PixPlanId }) {
