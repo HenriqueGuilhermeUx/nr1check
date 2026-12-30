@@ -4,6 +4,10 @@ import cors from "cors";
 import { createServer } from "http";
 import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
+import { verifyToken } from "@clerk/backend";
+import { db } from "@nr1check/db";
+import { companies, users } from "@nr1check/db/schema";
+import { eq } from "drizzle-orm";
 import { appRouter } from "./routers";
 import { createContext } from "./context";
 import { registerStripeWebhook } from "./webhooks/stripe";
@@ -80,6 +84,43 @@ async function startServer() {
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
+  });
+
+  // Validador de sessão para o gateway Staff (fonte `mindcompliance`).
+  // Contrato: o gateway envia o token Clerk do usuário em Authorization
+  // Bearer e espera { valid: true, userId } quando a sessão é válida.
+  // Fail-closed: qualquer falha responde { valid: false }, sem criar usuário,
+  // sem sincronizar nada e sem vazar o motivo. Não expõe dado operacional.
+  app.get("/api/staff/session", async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization;
+      if (!authHeader?.startsWith("Bearer ")) return res.json({ valid: false });
+
+      const secretKey = process.env.CLERK_SECRET_KEY;
+      if (!secretKey) return res.json({ valid: false });
+
+      const payload = await verifyToken(authHeader.slice(7), { secretKey });
+      const [user] = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.clerkUserId, payload.sub))
+        .limit(1);
+      if (!user) return res.json({ valid: false });
+
+      const [company] = await db
+        .select({ id: companies.id })
+        .from(companies)
+        .where(eq(companies.ownerId, user.id))
+        .limit(1);
+
+      return res.json({
+        valid: true,
+        userId: String(user.id),
+        companyId: company ? String(company.id) : null,
+      });
+    } catch {
+      return res.json({ valid: false });
+    }
   });
 
   app.use(
