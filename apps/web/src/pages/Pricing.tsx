@@ -6,7 +6,7 @@ import { trpc } from "../lib/trpc";
 
 const CONTACT_EMAIL = "henriquecampos66@gmail.com";
 const CONTACT_WHATSAPP = "5511947984328";
-const DIAGNOSTIC_URL = "https://nr1check-mindcompliance.vercel.app/";
+const DIAGNOSTIC_URL = "/nr1check/";
 
 const PLANS = [
   {
