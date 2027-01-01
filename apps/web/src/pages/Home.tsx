@@ -23,7 +23,7 @@ const CONTACT_EMAIL = "henriquecampos66@gmail.com";
 const CONTACT_WHATSAPP = "5511947984328";
 const COMPANY_NAME = "Alternative Ventures Ltda";
 const COMPANY_CNPJ = "61.920.356/0001-38";
-const DIAGNOSTIC_URL = "https://nr1check-mindcompliance.vercel.app/";
+const DIAGNOSTIC_URL = "/nr1check/";
 
 export default function Home() {
   const { isSignedIn, user } = useUser();
